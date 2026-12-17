@@ -2,7 +2,6 @@ import express, { type Request, type Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import type pg from 'pg';
-import { Auth, COOKIE, loginLimiter, requireAuth, type Session } from './auth.js';
 import { COLUMNS, toReservation, type Row } from './db.js';
 import { isValidTable } from '../shared/layout.js';
 import {
@@ -14,7 +13,7 @@ import {
   type Status,
 } from '../shared/logic.js';
 
-type Options = { pool: pg.Pool; auth: Auth; staticDir?: string; secureCookies?: boolean };
+type Options = { pool: pg.Pool; staticDir?: string };
 
 class HttpError extends Error {
   constructor(public status: number, message: string, public extra?: object) {
@@ -90,10 +89,26 @@ function parseInput(body: any, partial: boolean): Input {
 
 // ---------------------------------------------------------------------------
 
-export function createApp({ pool, auth, staticDir, secureCookies = false }: Options) {
+/** Nome (facoltativo) di chi sta usando l'app, inviato dal browser per sapere chi ha inserito/modificato. */
+function staffName(req: Request): string | null {
+  const raw = req.headers['x-staff-name'];
+  if (typeof raw !== 'string') return null;
+  try {
+    return text(decodeURIComponent(raw), 40);
+  } catch {
+    return null;
+  }
+}
+
+export function createApp({ pool, staticDir }: Options) {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '50kb' }));
+  // Strumento interno: non deve comparire nei motori di ricerca.
+  app.use((_req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
 
   // --- Tempo reale (Server-Sent Events) ------------------------------------
   const clients = new Set<Response>();
@@ -115,27 +130,8 @@ export function createApp({ pool, auth, staticDir, secureCookies = false }: Opti
     }
   });
 
-  // --- Accesso ---------------------------------------------------------------
-  app.post('/api/login', loginLimiter(), (req, res) => {
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const name = text(req.body?.name ?? null, 40);
-    if (!auth.checkPassword(password)) return res.status(401).json({ error: 'Password errata' });
-    auth.setCookie(res, auth.issue(name), secureCookies);
-    res.json({ name });
-  });
-
-  app.post('/api/logout', (_req, res) => {
-    res.clearCookie(COOKIE, { path: '/' });
-    res.json({ ok: true });
-  });
-
-  const authed = requireAuth(auth);
-
-  app.get('/api/me', authed, (_req, res) => {
-    res.json({ name: (res.locals.session as Session).name });
-  });
-
-  app.get('/api/events', authed, (req, res) => {
+  // --- Tempo reale ------------------------------------------------------------
+  app.get('/api/events', (req, res) => {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
@@ -161,7 +157,6 @@ export function createApp({ pool, auth, staticDir, secureCookies = false }: Opti
 
   app.get(
     '/api/reservations',
-    authed,
     route(async (req, res) => {
       const { date, from } = req.query;
       if (typeof date === 'string') {
@@ -241,10 +236,9 @@ export function createApp({ pool, auth, staticDir, secureCookies = false }: Opti
 
   app.post(
     '/api/reservations',
-    authed,
     route(async (req, res) => {
       const input = parseInput(req.body, false);
-      const by = (res.locals.session as Session).name;
+      const by = staffName(req);
       const cand = { date: input.date!, tableId: input.tableId!, start: input.start!, end: input.end ?? null };
       if (cand.end !== null && cand.end <= cand.start) throw new HttpError(400, "L'orario di uscita deve essere dopo l'arrivo");
       const created = await withDayLock([cand.date], async (c) => {
@@ -265,12 +259,11 @@ export function createApp({ pool, auth, staticDir, secureCookies = false }: Opti
 
   app.patch(
     '/api/reservations/:id',
-    authed,
     route(async (req, res) => {
       const id = String(req.params.id);
       if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, 'Prenotazione non trovata');
       const input = parseInput(req.body, true);
-      const by = (res.locals.session as Session).name;
+      const by = staffName(req);
       const current = await pool.query<Row>(`SELECT ${COLUMNS} FROM reservations WHERE id = $1 AND deleted_at IS NULL`, [id]);
       if (!current.rows[0]) throw new HttpError(404, 'Prenotazione non trovata (forse è stata cancellata)');
       const before = toReservation(current.rows[0]);
@@ -315,11 +308,10 @@ export function createApp({ pool, auth, staticDir, secureCookies = false }: Opti
 
   app.delete(
     '/api/reservations/:id',
-    authed,
     route(async (req, res) => {
       const id = String(req.params.id);
       if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, 'Prenotazione non trovata');
-      const by = (res.locals.session as Session).name;
+      const by = staffName(req);
       const { rows } = await pool.query<{ service_date: string }>(
         `UPDATE reservations SET deleted_at = now(), updated_by = $2, updated_at = now()
          WHERE id = $1 AND deleted_at IS NULL RETURNING service_date`,
@@ -334,11 +326,10 @@ export function createApp({ pool, auth, staticDir, secureCookies = false }: Opti
   // Annulla cancellazione (pulsante "Annulla" subito dopo aver cancellato).
   app.post(
     '/api/reservations/:id/restore',
-    authed,
     route(async (req, res) => {
       const id = String(req.params.id);
       if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(404, 'Prenotazione non trovata');
-      const by = (res.locals.session as Session).name;
+      const by = staffName(req);
       const { rows } = await pool.query<Row>(
         `UPDATE reservations SET deleted_at = NULL, updated_by = $2, updated_at = now()
          WHERE id = $1 AND deleted_at IS NOT NULL RETURNING ${COLUMNS}`,

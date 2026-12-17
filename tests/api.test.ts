@@ -2,19 +2,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import { createApp } from '../server/app';
-import { Auth } from '../server/auth';
 import { createPool, migrate } from '../server/db';
 
 const pool = createPool(process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/tavoli_test');
-const { app, closeRealtime } = createApp({ pool, auth: new Auth('segreta') });
+const { app, closeRealtime } = createApp({ pool });
 let server: Server;
 let base = '';
-let cookie = '';
 
-async function api(method: string, path: string, body?: unknown, withCookie = true) {
+async function api(method: string, path: string, body?: unknown, name: string | null = 'Marco') {
   const r = await fetch(base + path, {
     method,
-    headers: { 'Content-Type': 'application/json', ...(withCookie && cookie ? { Cookie: cookie } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(name ? { 'X-Staff-Name': encodeURIComponent(name) } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await r.json().catch(() => null);
@@ -37,28 +35,22 @@ beforeEach(async () => {
   await pool.query('DELETE FROM reservations');
 });
 
-describe('accesso', () => {
-  it('rifiuta senza login e con password errata', async () => {
-    expect((await api('GET', '/api/reservations?date=2026-12-18', undefined, false)).status).toBe(401);
-    expect((await api('POST', '/api/login', { password: 'no' }, false)).status).toBe(401);
+describe('accesso libero', () => {
+  it('non richiede password e non fa indicizzare il sito', async () => {
+    const r = await api('GET', '/api/reservations?date=2026-12-18', undefined, null);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('x-robots-tag')).toContain('noindex');
   });
 
-  it('accede con la password corretta', async () => {
-    const r = await api('POST', '/api/login', { password: 'segreta', name: 'Marco' }, false);
-    expect(r.status).toBe(200);
-    cookie = r.headers.get('set-cookie')!.split(';')[0];
-    expect((await api('GET', '/api/me')).json).toEqual({ name: 'Marco' });
+  it('registra il nome facoltativo di chi inserisce (anche con accenti)', async () => {
+    const r = await api('POST', '/api/reservations', { date: '2026-12-30', tableId: '1', start: 1200, people: 2 }, 'Niccolò');
+    expect(r.json.reservation.createdBy).toBe('Niccolò');
+    const anon = await api('POST', '/api/reservations', { date: '2026-12-30', tableId: '2', start: 1200, people: 2 }, null);
+    expect(anon.json.reservation.createdBy).toBeNull();
   });
 });
 
 describe('prenotazioni', () => {
-  beforeAll(async () => {
-    if (!cookie) {
-      const r = await api('POST', '/api/login', { password: 'segreta', name: 'Marco' }, false);
-      cookie = r.headers.get('set-cookie')!.split(';')[0];
-    }
-  });
-
   const base4 = { date: '2026-12-18', tableId: '4', start: 1230, people: 4 };
 
   it('crea con soli persone e orario, poi modifica, sposta e cancella', async () => {
@@ -148,7 +140,7 @@ describe('prenotazioni', () => {
 describe('tempo reale', () => {
   it('notifica gli altri dispositivi quando cambia una prenotazione', async () => {
     const ctrl = new AbortController();
-    const r = await fetch(base + '/api/events', { headers: { Cookie: cookie }, signal: ctrl.signal });
+    const r = await fetch(base + '/api/events', { signal: ctrl.signal });
     expect(r.status).toBe(200);
     const reader = r.body!.getReader();
     const dec = new TextDecoder();

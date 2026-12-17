@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TABLES } from '../../shared/layout';
 import { addDays, currentService, minToLabel, serviceSlots, tableView, type Reservation } from '../../shared/logic';
-import { api, setUnauthorizedHandler } from './api';
+import { api, getStaffName, setStaffName } from './api';
 import { FloorMap, Legend } from './components/FloorMap';
-import { Login } from './components/Login';
 import { ReservationForm } from './components/ReservationForm';
 import { ReservationRow } from './components/ReservationRow';
 import { TableSheet } from './components/TableSheet';
@@ -22,19 +21,10 @@ type Toast = { text: string; undo?: () => void } | null;
 const SLOTS = serviceSlots(30);
 
 export default function App() {
-  const [me, setMe] = useState<{ name: string | null } | null | undefined>(undefined);
-
-  useEffect(() => {
-    setUnauthorizedHandler(() => setMe(null));
-    api.me().then(setMe).catch(() => setMe(null));
-  }, []);
-
-  if (me === undefined) return <div className="flex h-full items-center justify-center text-stone-400">Caricamento…</div>;
-  if (me === null) return <Login onDone={(name) => setMe({ name })} />;
-  return <Main me={me} onLogout={() => api.logout().finally(() => setMe(null))} />;
+  return <Main />;
 }
 
-function Main({ me, onLogout }: { me: { name: string | null }; onLogout: () => void }) {
+function Main() {
   const [now, setNow] = useState(() => currentService());
   const [date, setDate] = useState(now.date);
   const [at, setAt] = useState<number | null>(null);
@@ -140,7 +130,7 @@ function Main({ me, onLogout }: { me: { name: string | null }; onLogout: () => v
               <span className="hidden sm:inline">Prossime prenotazioni</span>
               <span className="sm:hidden">Prossime</span>
             </button>
-            <LiveDot status={live} name={me.name} onLogout={onLogout} />
+            <LiveDot status={live} />
           </div>
         </div>
 
@@ -315,8 +305,9 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
   );
 }
 
-function LiveDot({ status, name, onLogout }: { status: LiveStatus; name: string | null; onLogout: () => void }) {
+function LiveDot({ status }: { status: LiveStatus }) {
   const [open, setOpen] = useState(false);
+  const [name, setName] = useState(getStaffName);
   const label = status === 'online' ? 'Aggiornato in tempo reale' : status === 'offline' ? 'Connessione persa: riconnessione…' : 'Connessione…';
   return (
     <div className="relative">
@@ -333,14 +324,27 @@ function LiveDot({ status, name, onLogout }: { status: LiveStatus; name: string 
             status === 'online' ? 'bg-emerald-500' : status === 'offline' ? 'animate-pulse bg-rose-500' : 'bg-amber-400',
           )}
         />
-        <span className="hidden max-w-24 truncate text-sm font-medium md:inline">{name ?? 'Staff'}</span>
+        {name && <span className="hidden max-w-24 truncate text-sm font-medium md:inline">{name}</span>}
       </button>
       {open && (
         <div className="absolute top-12 right-0 z-30 w-64 rounded-2xl bg-white p-3 text-sm shadow-lg ring-1 ring-stone-200">
           <p className="font-medium">{label}</p>
-          {name && <p className="mt-1 text-stone-500">Connesso come {name}</p>}
-          <button type="button" onClick={onLogout} className="mt-3 h-10 w-full rounded-xl bg-stone-100 font-semibold">
-            Esci
+          <label className="mt-3 block text-stone-500">
+            Il tuo nome (facoltativo)
+            <input
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setStaffName(e.target.value);
+              }}
+              maxLength={40}
+              placeholder="es. Marco"
+              className="mt-1 h-10 w-full rounded-xl px-3 text-stone-900 ring-1 ring-stone-200 outline-none focus:ring-stone-400"
+            />
+          </label>
+          <p className="mt-1 text-xs text-stone-400">Serve solo a sapere chi ha inserito o modificato una prenotazione.</p>
+          <button type="button" onClick={() => setOpen(false)} className="mt-3 h-10 w-full rounded-xl bg-stone-100 font-semibold">
+            Chiudi
           </button>
         </div>
       )}

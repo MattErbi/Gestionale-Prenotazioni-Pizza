@@ -6,9 +6,12 @@ export class ApiError extends Error {
   }
 }
 
-let onUnauthorized: () => void = () => {};
-export function setUnauthorizedHandler(fn: () => void) {
-  onUnauthorized = fn;
+const NAME_KEY = 'tavoli:name';
+export function getStaffName(): string {
+  return localStorage.getItem(NAME_KEY) ?? '';
+}
+export function setStaffName(name: string) {
+  localStorage.setItem(NAME_KEY, name.trim().slice(0, 40));
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -17,14 +20,16 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     res = await fetch(url, {
       method,
       credentials: 'same-origin',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(getStaffName() ? { 'X-Staff-Name': encodeURIComponent(getStaffName()) } : {}),
+      },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new ApiError(0, 'Connessione assente: controlla internet e riprova', null);
   }
   const data = await res.json().catch(() => null);
-  if (res.status === 401 && url !== '/api/login') onUnauthorized();
   if (!res.ok) throw new ApiError(res.status, data?.error ?? 'Errore, riprova', data);
   return data as T;
 }
@@ -42,9 +47,6 @@ export type ReservationInput = {
 };
 
 export const api = {
-  me: () => call<{ name: string | null }>('GET', '/api/me'),
-  login: (password: string, name: string) => call<{ name: string | null }>('POST', '/api/login', { password, name }),
-  logout: () => call('POST', '/api/logout'),
   day: (date: string) => call<{ reservations: Reservation[] }>('GET', `/api/reservations?date=${date}`),
   from: (date: string) => call<{ reservations: Reservation[] }>('GET', `/api/reservations?from=${date}`),
   create: (input: ReservationInput) => call<{ reservation: Reservation }>('POST', '/api/reservations', input),

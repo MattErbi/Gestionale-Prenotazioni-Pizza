@@ -21,7 +21,10 @@ Tutto lo staff vede gli stessi dati, aggiornati in tempo reale su smartphone, ta
 - **Modifica**: tocca una prenotazione (nella lista o dal tavolo) per cambiare orario, persone, tavolo,
   segnare *Arrivati* / *Tavolo liberato* o cancellarla (con "Annulla" per qualche secondo).
 - **Prossime prenotazioni**: elenco di tutte le serate future con totali.
-- Il pallino in alto a destra è verde quando l'app è collegata in tempo reale.
+- Il pallino in alto a destra è verde quando l'app è collegata in tempo reale. Toccandolo si può
+  scrivere il proprio nome (facoltativo), per sapere chi ha inserito o modificato una prenotazione.
+- **Accesso**: non c'è password, basta il link. Chiunque abbia il link può vedere e modificare le
+  prenotazioni: condividilo solo con lo staff. Il sito chiede ai motori di ricerca di non indicizzarlo.
 
 Le serate vanno dalle 17:00 fino a notte: un orario dopo mezzanotte (es. 01:00) appartiene
 alla serata del giorno prima.
@@ -41,8 +44,6 @@ in `shared/logic.ts` (usata sia dal server sia dall'app).
 | Variabile        | Descrizione                                              |
 | ---------------- | -------------------------------------------------------- |
 | `DATABASE_URL`   | Connessione PostgreSQL                                   |
-| `STAFF_PASSWORD` | Password unica dello staff (cambiandola, tutti rifanno l'accesso) |
-| `SESSION_SECRET` | Stringa casuale per firmare i cookie di accesso         |
 | `NODE_ENV`       | `production` su Render                                   |
 
 ## Sviluppo locale
@@ -50,7 +51,7 @@ in `shared/logic.ts` (usata sia dal server sia dall'app).
 ```bash
 npm install
 # PostgreSQL locale su postgres://postgres:postgres@localhost:5432/tavoli (o imposta DATABASE_URL)
-npm run dev          # app su http://localhost:5173, password di sviluppo: pizza
+npm run dev          # app su http://localhost:5173
 npm test             # test (richiede il database tavoli_test o TEST_DATABASE_URL)
 npm run build && npm start
 ```
