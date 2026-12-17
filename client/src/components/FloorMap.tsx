@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAP_HEIGHT, MAP_WIDTH, TABLES, WALLS, type Rect } from '../../../shared/layout';
-import { minToLabel, overlappingTables, tableView, type Reservation, type TableState } from '../../../shared/logic';
+import { minToLabel, overlappingTables, tableView, type Reservation, type TableState, type TableView } from '../../../shared/logic';
 import { cx } from '../format';
 
 export const STATE_STYLE: Record<TableState, { table: string; info: string; dot: string; label: string }> = {
@@ -10,6 +10,54 @@ export const STATE_STYLE: Record<TableState, { table: string; info: string; dot:
 };
 
 const ZOOMS = [1, 1.6, 2.4, 3.2];
+
+type Line = { text: string; strong?: boolean };
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+/** Larghezza reale di un testo in pixel. */
+function textWidth(text: string, px: number, bold: boolean): number {
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return text.length * px * 0.6;
+  measureCtx.font = `${bold ? 700 : 400} ${px}px ${getComputedStyle(document.body).fontFamily}`;
+  // tracking-tight: -0.025em per carattere
+  return (measureCtx.measureText(text).width - text.length * px * 0.025) * 1.03 + 1.5;
+}
+
+/**
+ * Testo accanto al tavolo, adattato allo spazio disponibile.
+ * Priorità: orario e persone, poi nome, poi prenotazione successiva.
+ */
+function labelLines(v: TableView, more: number, maxLines: number, width: number, px: number): Line[] {
+  const fits = (t: string, bold = false) => textWidth(t, px, bold) <= width;
+  const extra = more > 0 ? ` +${more}` : '';
+  let nextLine = '';
+  if (v.next) {
+    const full = `→${minToLabel(v.next.start)} ${v.next.people}p${extra}`;
+    nextLine = fits(full) ? full : `→${minToLabel(v.next.start)}`;
+  }
+  if (!v.main) {
+    if (!v.next) return [];
+    const out: Line[] = maxLines >= 2 ? [{ text: 'libero' }, { text: nextLine }] : [{ text: nextLine }];
+    if (v.next.name) out.push({ text: v.next.name });
+    return out.slice(0, maxLines);
+  }
+  const time = minToLabel(v.main.start);
+  const ppl = `${v.main.people}p`;
+  const head = `${time} ${ppl}`;
+  const name = v.main.name ?? '';
+  const headLines: Line[] = fits(head, true) ? [{ text: head, strong: true }] : [{ text: time, strong: true }, { text: ppl, strong: true }];
+  const out: Line[] = [...headLines];
+  if (name) out.push({ text: name });
+  if (nextLine) out.push({ text: nextLine });
+  if (out.length <= maxLines) return out;
+  if (headLines.length === 1 && name) {
+    // Poco spazio in altezza: nome sulla stessa riga di orario e persone
+    const merged: Line[] = [{ text: `${head} ${name}`, strong: true }];
+    if (nextLine) merged.push({ text: nextLine });
+    return merged.slice(0, maxLines);
+  }
+  return out.slice(0, maxLines);
+}
 
 type Props = {
   reservations: Reservation[];
@@ -44,21 +92,26 @@ export function FloorMap({ reservations, at, highlight, onTable }: Props) {
 
   const fit = Math.min(size.w / MAP_WIDTH, size.maxH / MAP_HEIGHT);
   const s = fit * ZOOMS[zoom];
-  const mode: 'tiny' | 'compact' | 'full' = s < 0.4 ? 'tiny' : s < 0.62 ? 'compact' : 'full';
+  const small = s < 0.62;
   const px = (r: Rect) => ({ left: r.x * s, top: r.y * s, width: r.w * s, height: r.h * s });
   // Su schermi piccoli i tavoli più piccoli vengono ingranditi attorno al loro centro, per poterli toccare.
-  const MIN = mode === 'full' ? 0 : 22;
+  const MIN = small ? 22 : 0;
   const tablePx = (r: Rect) => {
     const w = Math.max(r.w * s, MIN);
     const h = Math.max(r.h * s, MIN);
     return { left: (r.x + r.w / 2) * s - w / 2, top: (r.y + r.h / 2) * s - h / 2, width: w, height: h };
   };
   const overlaps = overlappingTables(reservations);
-  const p = (n: number) => `${n}p`;
+  const fs = Math.min(15, Math.max(8, 18 * s));
+  const lineH = fs * (small ? 1.08 : 1.15);
+  const pad = small ? 1.5 : fs * 0.35;
 
   return (
     <div className="relative">
-      <div ref={box} className="overflow-auto rounded-2xl bg-white shadow-sm ring-1 ring-stone-200">
+      <div
+        ref={box}
+        className="-mx-3 overflow-auto bg-white shadow-sm ring-1 ring-stone-200 sm:mx-0 sm:rounded-2xl"
+      >
         {size.w > 0 && (
           <div className="relative mx-auto" style={{ width: MAP_WIDTH * s, height: MAP_HEIGHT * s }}>
             {WALLS.map((w, i) => (
@@ -71,16 +124,7 @@ export function FloorMap({ reservations, at, highlight, onTable }: Props) {
               const open = reservations.filter((r) => r.tableId === t.id && r.status !== 'liberato').length;
               const more = at === null ? open - shown : 0;
               const clash = overlaps.has(t.id);
-              let line1 = '';
-              let line2 = '';
-              if (mode === 'tiny') {
-                line1 = v.main ? minToLabel(v.main.start) : v.next ? `→${minToLabel(v.next.start)}` : '';
-              } else {
-                const sep = mode === 'full' ? ' · ' : ' ';
-                line1 = v.main ? `${minToLabel(v.main.start)}${sep}${p(v.main.people)}` : v.next ? 'libero' : '';
-                line2 = v.next ? `→${minToLabel(v.next.start)}${mode === 'full' ? sep + p(v.next.people) : ''}` : '';
-                if (more > 0) line2 += ` +${more}`;
-              }
+              const lines = labelLines(v, more, Math.max(1, Math.floor((t.info.h * s) / lineH)), t.info.w * s - 2 * pad, fs);
               const hi = highlight === t.id;
               return (
                 <div key={t.id}>
@@ -106,25 +150,31 @@ export function FloorMap({ reservations, at, highlight, onTable }: Props) {
                       </span>
                     )}
                   </button>
-                  {(line1 || line2) && (
+                  {lines.length > 0 && (
                     <button
                       type="button"
                       tabIndex={-1}
                       onClick={() => onTable(t.id)}
                       className={cx(
-                        'absolute flex flex-col justify-center rounded-md text-left leading-tight whitespace-nowrap',
-                        mode === 'tiny' ? 'overflow-visible' : 'overflow-hidden',
+                        'absolute flex flex-col items-start overflow-hidden rounded text-left tracking-tight tabular-nums',
                         st.info,
                         clash && 'ring-2 ring-rose-500',
                       )}
                       style={{
-                        ...px(t.info),
-                        fontSize: mode === 'tiny' ? 9 : Math.max(17 * s, 10),
-                        padding: `0 ${mode === 'tiny' ? 1 : Math.max(6 * s, 2)}px`,
+                        left: t.info.x * s,
+                        ...(t.infoBottom ? { bottom: (MAP_HEIGHT - t.info.y - t.info.h) * s } : { top: t.info.y * s }),
+                        maxWidth: t.info.w * s,
+                        maxHeight: t.info.h * s,
+                        fontSize: fs,
+                        lineHeight: `${lineH}px`,
+                        padding: `0 ${pad}px`,
                       }}
                     >
-                      <span className={cx('font-semibold', mode !== 'tiny' && 'truncate')}>{line1}</span>
-                      {line2 && <span className="truncate opacity-80">{line2}</span>}
+                      {lines.map((l, i) => (
+                        <span key={i} className={cx('block max-w-full truncate', l.strong ? 'font-bold' : 'opacity-85')}>
+                          {l.text}
+                        </span>
+                      ))}
                     </button>
                   )}
                 </div>

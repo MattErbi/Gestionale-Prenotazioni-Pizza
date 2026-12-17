@@ -146,3 +146,20 @@ describe('doppie prenotazioni', () => {
     expect(tableView([a, b], '4', null).next).not.toBeNull();
   });
 });
+
+describe('etichette della cartina', () => {
+  it('non si sovrappongono a tavoli, muri o altre etichette', async () => {
+    const { TABLES, WALLS, MAP_WIDTH, MAP_HEIGHT } = await import('../shared/layout');
+    type R = { x: number; y: number; w: number; h: number };
+    const hit = (a: R, b: R) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const t of TABLES) {
+      const l = t.info;
+      expect(l.x >= 0 && l.y >= 0 && l.x + l.w <= MAP_WIDTH && l.y + l.h <= MAP_HEIGHT, `etichetta ${t.id} fuori cartina`).toBe(true);
+      for (const w of WALLS) expect(hit(l, w), `etichetta ${t.id} su un muro`).toBe(false);
+      for (const o of TABLES) {
+        expect(hit(l, o.rect), `etichetta ${t.id} sul tavolo ${o.id}`).toBe(false);
+        if (o.id !== t.id) expect(hit(l, o.info), `etichette ${t.id} e ${o.id}`).toBe(false);
+      }
+    }
+  });
+});

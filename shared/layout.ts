@@ -1,7 +1,8 @@
 // Disposizione del locale riprodotta dalla cartina fornita (MAPPA_TAVOLI.pdf).
 // Le coordinate sono nello stesso sistema della cartina originale (1308 x 922).
-// `info` è la zona accanto al tavolo dove sulla cartina cartacea si scrivevano
-// le prenotazioni (righe "1 ___ 2 ___"): l'app la usa per mostrare orari e persone.
+// `info` è lo spazio libero accanto al tavolo (dove sulla cartina cartacea si scrivevano
+// le prenotazioni) in cui l'app scrive orario, persone e nome. Le zone non si
+// sovrappongono tra loro né a tavoli e muri.
 
 export const MAP_WIDTH = 1308;
 export const MAP_HEIGHT = 922;
@@ -14,40 +15,42 @@ export type TableDef = {
   /** Per i tavoli rotondi x/y/w/h descrivono il quadrato che contiene il cerchio. */
   rect: Rect;
   info: Rect;
+  /** Etichetta allineata in basso nella sua zona (vicino al tavolo sottostante). */
+  infoBottom?: boolean;
 };
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 export const TABLES: TableDef[] = [
   // Fila in alto
-  { id: '1', shape: 'rect', rect: r(400, 14, 41, 74), info: r(392, 100, 120, 64) },
-  { id: '2', shape: 'rect', rect: r(559, 14, 41, 74), info: r(522, 100, 120, 64) },
-  { id: '3', shape: 'rect', rect: r(710, 14, 40, 115), info: r(666, 140, 118, 64) },
-  { id: '4', shape: 'rect', rect: r(836, 14, 41, 115), info: r(806, 140, 118, 64) },
-  { id: '5', shape: 'rect', rect: r(961, 14, 41, 115), info: r(940, 140, 118, 64) },
-  { id: '6', shape: 'rect', rect: r(1100, 14, 41, 115), info: r(1076, 140, 112, 64) },
-  { id: '7', shape: 'round', rect: r(1228, 10, 60, 60), info: r(1190, 86, 116, 64) },
-  { id: '8', shape: 'round', rect: r(1228, 200, 60, 60), info: r(1190, 276, 116, 64) },
+  { id: '1', shape: 'rect', rect: r(400, 14, 41, 74), info: r(385, 92, 165, 136) },
+  { id: '2', shape: 'rect', rect: r(559, 14, 41, 74), info: r(555, 92, 145, 136) },
+  { id: '3', shape: 'rect', rect: r(710, 14, 40, 115), info: r(705, 132, 123, 96) },
+  { id: '4', shape: 'rect', rect: r(836, 14, 41, 115), info: r(832, 132, 122, 96) },
+  { id: '5', shape: 'rect', rect: r(961, 14, 41, 115), info: r(958, 132, 134, 96) },
+  { id: '6', shape: 'rect', rect: r(1100, 14, 41, 115), info: r(1096, 132, 100, 96) },
+  { id: '7', shape: 'round', rect: r(1228, 10, 60, 60), info: r(1200, 74, 106, 122) },
+  { id: '8', shape: 'round', rect: r(1228, 200, 60, 60), info: r(1160, 264, 146, 78) },
   // Seconda fila
-  { id: '12', shape: 'rect', rect: r(523, 230, 43, 40), info: r(462, 276, 120, 64) },
-  { id: '11', shape: 'rect', rect: r(668, 230, 41, 40), info: r(614, 276, 118, 64) },
-  { id: '10', shape: 'rect', rect: r(811, 230, 41, 40), info: r(762, 276, 118, 64) },
-  { id: '9', shape: 'rect', rect: r(966, 230, 41, 40), info: r(914, 276, 118, 64) },
+  { id: '12', shape: 'rect', rect: r(523, 230, 43, 40), info: r(470, 274, 194, 68) },
+  { id: '11', shape: 'rect', rect: r(668, 230, 41, 40), info: r(668, 274, 140, 68) },
+  { id: '10', shape: 'rect', rect: r(811, 230, 41, 40), info: r(811, 274, 150, 68) },
+  { id: '9', shape: 'rect', rect: r(966, 230, 41, 40), info: r(966, 274, 188, 68) },
   // Zona centrale
-  { id: 'M1', shape: 'rect', rect: r(630, 379, 196, 41), info: r(622, 436, 120, 64) },
-  { id: 'M2', shape: 'rect', rect: r(857, 379, 197, 41), info: r(852, 436, 120, 64) },
-  { id: 'M3', shape: 'rect', rect: r(751, 541, 41, 196), info: r(803, 545, 116, 64) },
+  { id: 'M1', shape: 'rect', rect: r(630, 379, 196, 41), info: r(630, 424, 165, 114) },
+  { id: 'M2', shape: 'rect', rect: r(857, 379, 197, 41), info: r(857, 424, 200, 114) },
+  { id: 'M3', shape: 'rect', rect: r(751, 541, 41, 196), info: r(800, 545, 135, 105) },
   // Zona sinistra
-  { id: '20', shape: 'rect', rect: r(32, 435, 45, 45), info: r(4, 500, 116, 64) },
-  { id: '21', shape: 'rect', rect: r(168, 435, 46, 45), info: r(128, 358, 116, 64) },
-  { id: '22', shape: 'rect', rect: r(383, 380, 43, 45), info: r(338, 436, 116, 64) },
-  { id: '23', shape: 'rect', rect: r(328, 605, 45, 46), info: r(310, 666, 116, 64) },
-  { id: '24', shape: 'rect', rect: r(328, 786, 45, 46), info: r(312, 848, 116, 64) },
+  { id: '20', shape: 'rect', rect: r(32, 435, 45, 45), info: r(0, 485, 135, 108) },
+  { id: '21', shape: 'rect', rect: r(168, 435, 46, 45), info: r(140, 485, 136, 108) },
+  { id: '22', shape: 'rect', rect: r(383, 380, 43, 45), info: r(335, 430, 165, 110) },
+  { id: '23', shape: 'rect', rect: r(328, 605, 45, 46), info: r(305, 656, 195, 125) },
+  { id: '24', shape: 'rect', rect: r(328, 786, 45, 46), info: r(380, 786, 220, 134) },
   // Fila in basso
-  { id: 'B1', shape: 'round', rect: r(854, 731, 52, 52), info: r(800, 664, 116, 64) },
-  { id: 'B2', shape: 'round', rect: r(984, 731, 52, 52), info: r(926, 664, 116, 64) },
-  { id: 'B3', shape: 'round', rect: r(1094, 731, 52, 52), info: r(1050, 664, 116, 64) },
-  { id: 'B4', shape: 'round', rect: r(1214, 731, 52, 52), info: r(1174, 664, 116, 64) },
+  { id: 'B1', shape: 'round', rect: r(854, 731, 52, 52), info: r(800, 655, 135, 72), infoBottom: true },
+  { id: 'B2', shape: 'round', rect: r(984, 731, 52, 52), info: r(940, 560, 120, 167), infoBottom: true },
+  { id: 'B3', shape: 'round', rect: r(1094, 731, 52, 52), info: r(1065, 560, 115, 167), infoBottom: true },
+  { id: 'B4', shape: 'round', rect: r(1214, 731, 52, 52), info: r(1185, 560, 121, 167), infoBottom: true },
 ];
 
 /** Muri / separazioni (barre nere della cartina). */
