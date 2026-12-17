@@ -63,3 +63,6 @@ npm run build && npm start
 - Health check: `/healthz`
 
 Le tabelle del database vengono create automaticamente all'avvio.
+
+Ogni push sul branch `claude/modest-goldberg-y1ozis` viene pubblicato automaticamente da Render
+(repository collegato a Render tramite l'app GitHub).
