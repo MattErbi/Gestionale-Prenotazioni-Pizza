@@ -99,7 +99,10 @@ function Main() {
     <div className="mx-auto flex min-h-full max-w-[1600px] flex-col">
       {/* Intestazione */}
       <header className="z-20 [@media(min-height:640px)]:sticky [@media(min-height:640px)]:top-0 border-b border-stone-200 bg-white/95 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 backdrop-blur md:px-5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <img src="/logo.png" alt="Perbene" className="h-11 w-auto shrink-0" />
+          {/* Sul telefono la data va in una seconda riga a tutta larghezza */}
+          <div className="order-last flex w-full min-w-0 items-center gap-2 sm:order-none sm:w-auto">
           <button type="button" onClick={() => changeDate(addDays(date, -1))} className="h-10 w-10 shrink-0 rounded-xl bg-stone-100 text-xl" aria-label="Giorno precedente">
             ‹
           </button>
@@ -125,6 +128,7 @@ function Main() {
               Oggi
             </button>
           )}
+          </div>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button type="button" onClick={() => setPanel({ kind: 'upcoming' })} className="h-10 rounded-xl bg-stone-100 px-3 text-sm font-semibold">
               <span className="hidden sm:inline">Prossime prenotazioni</span>
