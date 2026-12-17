@@ -1,0 +1,32 @@
+databases:
+  - name: prenotazioni-tavoli-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    databaseName: prenotazioni_tavoli_db
+    user: prenotazioni_tavoli_db_user
+
+services:
+  - type: web
+    name: prenotazioni-tavoli
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: claude/modest-goldberg-y1ozis
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: prenotazioni-tavoli-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: STAFF_PASSWORD
+        sync: false
