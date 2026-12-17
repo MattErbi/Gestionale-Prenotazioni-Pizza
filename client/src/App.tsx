@@ -147,13 +147,13 @@ function Main({ me, onLogout }: { me: { name: string | null }; onLogout: () => v
         {/* Riepilogo */}
         <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
           <span>
-            <b className="text-lg">{active.length}</b> prenotazioni
+            <b className="text-lg">{active.length}</b> {active.length === 1 ? 'prenotazione' : 'prenotazioni'}
           </span>
           <span>
-            <b className="text-lg">{totalPeople}</b> persone
+            <b className="text-lg">{totalPeople}</b> {totalPeople === 1 ? 'persona' : 'persone'}
           </span>
           <span>
-            <b className="text-lg">{bookedTables}</b>/{TABLES.length} tavoli prenotati
+            <b className="text-lg">{bookedTables}</b>/{TABLES.length} {bookedTables === 1 ? 'tavolo prenotato' : 'tavoli prenotati'}
           </span>
           {at !== null && (
             <span className="text-stone-600">
